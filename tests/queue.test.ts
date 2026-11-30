@@ -221,6 +221,41 @@ describe("handleDlq — dead-letter queue", () => {
     errorSpy.mockRestore();
   });
 
+  it("interní úloha: alert nese nástroj a týden a odkaz do adminu, ne text o platbě", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 200 }));
+
+    await handleDlq(
+      {
+        queue: "videokurzy-webhooks-dlq",
+        messages: [
+          {
+            body: { type: "tools.week", data: { tool: "muse-code", year: 2026, week: 8, secret: "nesmí ven" } },
+            attempts: 3,
+            ack: vi.fn(),
+            retry: vi.fn(),
+          },
+        ],
+      } as never,
+      { ...env, BETTER_AUTH_URL: "https://kurzy.example" } as never,
+    );
+
+    const sentBody = JSON.parse((fetchSpy.mock.calls[0][1] as RequestInit).body as string);
+    expect(sentBody.subject).toContain("Úloha ve frontě");
+    expect(sentBody.html).toContain("<strong>tool:</strong> muse-code");
+    expect(sentBody.html).toContain("<strong>week:</strong> 8");
+    expect(sentBody.html).toContain("https://kurzy.example/admin/tools/muse-code?week=2026-w08");
+    expect(sentBody.html).not.toContain("nesmí ven");
+    expect(sentBody.html).not.toContain("zaplatil");
+    const logged = errorSpy.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(logged).toContain('"task":{"tool":"muse-code","year":"2026","week":"8"}');
+
+    fetchSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
   it("escapuje HTML v admin alertu (XSS přes webhook data — greptile P2)", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const fetchSpy = vi

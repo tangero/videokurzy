@@ -314,6 +314,7 @@ export async function handleDlq(
         type: msg?.type ?? "unknown",
         stripeId,
         maskedEmail,
+        ...(stripeId === "?" ? { task: describeTask(msg) } : {}),
         attempts: message.attempts,
       })
     );
@@ -322,7 +323,7 @@ export async function handleDlq(
       await sendEmail(env, {
         to: [...ADMIN_EMAILS],
         subject: `⚠️ ${stripeId === "?" ? "Úloha ve frontě" : "Webhook"} selhal${stripeId === "?" ? "a" : ""} natrvalo: ${msg?.type ?? "unknown"}`,
-        html: dlqAlertHtml(msg?.type ?? "unknown", stripeId, maskedEmail),
+        html: dlqAlertHtml(msg?.type ?? "unknown", stripeId, maskedEmail, describeTask(msg), env.BETTER_AUTH_URL),
       });
     } catch (err) {
       console.error("[queue/dlq] admin alert email failed:", err);
@@ -333,17 +334,46 @@ export async function handleDlq(
   }
 }
 
-function dlqAlertHtml(type: string, stripeId: string, maskedEmail: string): string {
-  // Interní úlohy (Novinky v CC, nástroje, fakturace bez Stripe) nesou jen typ:
-  // text o zaplacené objednávce by tu jen vyděsil.
+/**
+ * Identifikátory interní úlohy (nástroj, týden, itemId…) pro DLQ alert. Jen pole
+ * z tohoto seznamu: payload interních úloh e-maily nenese, ale whitelist drží,
+ * že se do alertu nedostane nic dalšího, ani kdyby nějaká úloha začala.
+ */
+const TASK_FIELDS = ["tool", "year", "week", "itemId", "sourceId", "number", "attempt", "force", "rebuildSelection", "manualTrigger"] as const;
+
+export function describeTask(msg: WebhookMessage | undefined): Record<string, string> {
+  const data = (msg?.data ?? {}) as Record<string, unknown>;
+  const out: Record<string, string> = {};
+  for (const k of TASK_FIELDS) {
+    const v = data[k];
+    if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out[k] = String(v).slice(0, 200);
+  }
+  return out;
+}
+
+/** Kde úlohu v adminu spustit znovu (jen typy, které na to mají stránku). */
+function taskRetryLink(type: string, task: Record<string, string>, baseUrl: string | undefined): string | null {
+  if (!baseUrl) return null;
+  if ((type === "tools.week" || type === "tools.week-cs" || type === "tools.assistant-week") && task.tool && task.year && task.week) {
+    return `${baseUrl}/admin/tools/${encodeURIComponent(task.tool)}?week=${encodeURIComponent(`${task.year}-w${task.week.padStart(2, "0")}`)}`;
+  }
+  return null;
+}
+
+function dlqAlertHtml(type: string, stripeId: string, maskedEmail: string, task: Record<string, string> = {}, baseUrl?: string): string {
+  // Interní úlohy (Novinky v CC, nástroje, fakturace bez Stripe) nesou jen typ
+  // a identifikátory úlohy: text o zaplacené objednávce by tu jen vyděsil.
   if (stripeId === "?") {
+    const retry = taskRetryLink(type, task, baseUrl);
     return `
     <h2>Úloha ve frontě selhala natrvalo</h2>
     <p>Zpráva 3× selhala ve zpracování a skončila v dead-letter queue. Nejde
     o platbu ze Stripe; příčinu najdete v logu workeru podle typu úlohy.</p>
     <ul>
       <li><strong>Typ:</strong> ${escapeHtml(type)}</li>
+      ${Object.entries(task).map(([k, v]) => `<li><strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}</li>`).join("\n      ")}
     </ul>
+    ${retry ? `<p>Po opravě příčiny spusťte znovu v adminu: <a href="${escapeHtml(retry)}">${escapeHtml(retry)}</a></p>` : ""}
   `;
   }
   return `
