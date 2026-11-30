@@ -138,14 +138,16 @@ export async function buildToolWeek(
   } else {
     const byId = new Map(rows.map((r) => [r.id, r]));
     const versionsOf = (ids: string[]) => [...new Set(ids.map((id) => byId.get(id)?.version).filter((v): v is string => !!v))];
-    const dates = rows.map((r) => r.publishedAt.getTime());
+    // Týden jen se změnami dokumentace (žádné vydání, Muse Code w48/2026): Math.min() nad prázdným
+    // polem je Infinity a toISOString() spadne → zpráva tools.week skončila v DLQ. Rozsah = hranice týdne.
+    const dates = rows.length ? rows.map((r) => r.publishedAt.getTime()) : [start.getTime(), end.getTime()];
     const sel: WeekSelection = {
       v: 1,
       tool,
       itemId: selId,
       week,
       weekLabel: `Week ${week.week}`,
-      range: { from: versions[0]!, to: versions[versions.length - 1]! },
+      range: { from: versions[0] ?? "", to: versions[versions.length - 1] ?? "" },
       from: new Date(Math.min(...dates)).toISOString(),
       to: new Date(Math.max(...dates)).toISOString(),
       releases: versions.length,

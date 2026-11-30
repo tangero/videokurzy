@@ -6,7 +6,7 @@ import { ccChangeItem, ccNewsItem } from "../../src/db/schema";
 import { parseChangelog, parseReleaseDates } from "../../src/lib/cc-news/changelog-source";
 import { classifyPending, syncChangelogEntries } from "../../src/lib/cc-news/classify";
 import { createChangelogWeekItem } from "../../src/lib/cc-news/changelog-week";
-import { parseSitemap } from "../../src/lib/cc-news/docs-snapshot";
+import { docsPageKey, docsWeekKey, parseSitemap } from "../../src/lib/cc-news/docs-snapshot";
 import type { LlmFn } from "../../src/lib/cc-news/llm";
 import {
   GITHUB_CHANGELOG_URL, GROK_BUILD_DOCS, nextVersionCandidates, parseGrokChangelog, syncGrokBuild,
@@ -224,6 +224,31 @@ describe("buildToolWeek", () => {
     await buildToolWeek(db, env as never, "grok-build", { year: 2026, week: 40 }, new Date("2026-10-05T03:00:00Z"), { classify: empty, write: empty });
     expect(await env.KV.get(englishMdKvKey(id))).toBeNull();
     expect(await env.KV.get(selectionKvKey(id))).toBeNull();
+  });
+
+  it("týden bez vydání, jen se změnou dokumentace: výběr se uloží s hranicemi týdne (DLQ tools.week, Muse Code w48)", async () => {
+    const db = drizzle(env.DB);
+    const week = { year: 2026, week: 30 };
+    const src = GROK_BUILD_DOCS;
+    await env.KV.put(docsPageKey("hooks", "a", src), "# Hooks\n\nHooks run shell commands at fixed points of the agent loop.");
+    await env.KV.put(docsPageKey("hooks", "b", src), "# Hooks\n\nHooks run shell commands at fixed points of the agent loop.\n\nThe new PreToolUse hook can block a command before it runs.");
+    await env.KV.put(docsWeekKey({ year: 2026, week: 29 }, src), JSON.stringify({ takenAt: "x", pages: { hooks: { lastmod: null, hash: "a" } } }));
+    await env.KV.put(docsWeekKey(week, src), JSON.stringify({ takenAt: "x", pages: { hooks: { lastmod: null, hash: "b" } } }));
+    const llm: LlmFn = async (system, user) => {
+      if (system.startsWith("You compare two versions")) return JSON.stringify([{ text: "New PreToolUse hook.", evidence: "New PreToolUse hook blocks commands." }]);
+      if (system.startsWith("You are the editor")) {
+        const id = user.match(/(docs:hooks#\d+)/)![1]!;
+        return JSON.stringify({ features: [{ title: "PreToolUse hook", version: "", lede: "Blocks commands.", sourceIds: [id], docLink: null }], minorWins: [], skipped: [] });
+      }
+      if (system.startsWith("You check claims")) return JSON.stringify([{ n: 1, supported: true, problem: "" }]);
+      return "{}";
+    };
+    const w = await buildToolWeek(db, env as never, "grok-build", week, new Date("2026-07-27T03:00:00Z"), { classify: llm, write: llm });
+    expect(w.versions).toEqual([]);
+    expect(w.features).toHaveLength(1);
+    const sel = await env.KV.get<WeekSelection>(selectionKvKey(toolSelectionId("grok-build", week)), "json");
+    expect(sel).toMatchObject({ releases: 0, entries: 0, range: { from: "", to: "" }, from: "2026-07-20T00:00:00.000Z" });
+    expect(englishWriter("grok-build").user(sel!)).toContain("no new release this week");
   });
 
   it("prázdný týden se uloží bez volání modelu", async () => {

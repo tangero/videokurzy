@@ -106,7 +106,9 @@ export const englishWriter = (tool: ToolKey): WriterLang => ({
   system: writerSystemEn(toolName(tool)),
   versionFixSystem: VERSION_FIX_SYSTEM_EN,
   user: (sel) => [
-    `WEEK: ${sel.weekLabel}, ${englishDateRange(new Date(sel.from), new Date(sel.to))}; versions ${sel.range.from} to ${sel.range.to} (${sel.releases} releases, ${sel.entries} changelog entries).`,
+    `WEEK: ${sel.weekLabel}, ${englishDateRange(new Date(sel.from), new Date(sel.to))}; ${sel.releases > 0
+      ? `versions ${sel.range.from} to ${sel.range.to} (${sel.releases} releases, ${sel.entries} changelog entries).`
+      : "no new release this week, only documentation changes. Do not mention any version number."}`,
     "",
     "MAIN FEATURES (in order of importance):",
     ...sel.features.map((f, n) => [
@@ -394,7 +396,7 @@ export async function publishEnglishWeekly(
       branch: `en-weekly/${sel.tool}-${sel.week.year}-w${pad(sel.week.week)}`,
       title: `${toolName(sel.tool)} weekly ${week}`,
       body: [
-        `Anglický týdenní přehled ${toolName(sel.tool)} za ${week} (${sel.weekLabel}), verze ${sel.range.from}–${sel.range.to}.`,
+        `Anglický týdenní přehled ${toolName(sel.tool)} za ${week} (${sel.weekLabel}), ${sel.releases > 0 ? `verze ${sel.range.from}–${sel.range.to}` : "bez vydání, jen změny dokumentace"}.`,
         "",
         `Napsáno rovnou anglicky z ověřeného výběru ${sel.tool === CLAUDE_CODE ? "české verze" : "interního týdenního přehledu"} (\`${itemId}\`, KV \`${selectionKvKey(itemId)}\`): ${sel.features.length} hlavních novinek, ${sel.minorWins.length} drobností z ${sel.entries} položek changelogu.`,
         "",
