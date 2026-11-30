@@ -84,7 +84,7 @@ export const WatchPublicPage: FC<WatchPublicProps> = ({ lesson, description, ogU
           {sale ? (
             <div style="margin-top:20px;padding:16px 18px;border:1px solid var(--border);border-radius:10px;max-width:68ch">
               <p style="margin:0 0 6px">
-                <strong>Jen toto video: {price}</strong>, přístup na {sale.accessDays} dní od zaplacení
+                <strong>Jen toto video: {price}</strong> vč. DPH, přístup na {sale.accessDays} dní od zaplacení
                 (při zaplacení dnes do {sale.expiresOn}). Pak se video zamkne, přístup se neprodlužuje.
               </p>
               <p class="muted" style="margin:0">

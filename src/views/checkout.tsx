@@ -1,5 +1,8 @@
 import type { FC } from "hono/jsx";
-import { PRICE_INDIVIDUAL, PRICE_ORGANIZATION } from "../config/payment";
+import { PRICE_INDIVIDUAL, PRICE_ORGANIZATION, VAT_RATE, splitVat } from "../config/payment";
+
+/** Částka na haléře (rozpad DPH): 607,44. */
+const formatHalere = (n: number) => n.toLocaleString("cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // ─── Mezistránka: výběr platební metody ────────────────────────
 
@@ -66,11 +69,11 @@ export const CheckoutSelect: FC<{
               <span class="ml-2 inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold">
                 {discountLabel || `Sleva ${discountPercent} %`}
               </span>
-              <span class="block text-xs text-gray-500 mt-1">/ rok — {subtitle}</span>
+              <span class="block text-xs text-gray-500 mt-1">/ rok vč. DPH — {subtitle}</span>
             </>
           ) : (
             <>
-              {originalFormatted} Kč / rok — {subtitle}
+              {originalFormatted} Kč / rok vč. DPH — {subtitle}
             </>
           )}
         </p>
@@ -427,7 +430,7 @@ export const LessonCheckout: FC<{
         <p class="text-xs font-medium uppercase tracking-wide text-gray-500 mb-1">Přístup k jednomu videu</p>
         <h1 class="text-2xl font-bold text-gray-900 mb-2">{lessonTitle}</h1>
         <p class="text-gray-700 mb-1">
-          <strong>{price} Kč</strong> za přístup na {accessDays} dní
+          <strong>{price} Kč</strong> vč. DPH za přístup na {accessDays} dní
         </p>
         <p class="text-sm text-gray-600 mb-6">
           Když zaplatíte dnes, video uvidíte <strong>do {expiresOn}</strong>. Pak se zamkne,
@@ -543,6 +546,7 @@ export interface PaymentDetailsProps {
     city: string;
     zip: string;
     ico: string;
+    dic: string;
     email: string;
   };
   // Odběratel (volitelný)
@@ -590,8 +594,9 @@ export const PaymentDetails: FC<PaymentDetailsProps> = (p) => {
             <p class="text-sm text-gray-700">{p.supplier.address}</p>
             <p class="text-sm text-gray-700">{p.supplier.zip} {p.supplier.city}</p>
             <p class="text-sm text-gray-700">IČO: <span class="font-mono">{p.supplier.ico}</span></p>
+            <p class="text-sm text-gray-700">DIČ: <span class="font-mono">{p.supplier.dic}</span></p>
             <p class="text-sm text-gray-700">{p.supplier.email}</p>
-            <p class="text-xs text-gray-600 mt-1">Neplátce DPH.</p>
+            <p class="text-xs text-gray-600 mt-1">Plátce DPH.</p>
           </div>
           <div>
             <h3 class="text-[11px] uppercase tracking-wider text-gray-600 font-semibold mb-2">Odběratel</h3>
@@ -625,7 +630,10 @@ export const PaymentDetails: FC<PaymentDetailsProps> = (p) => {
                 VS pro účetní párování: <span class="font-mono">{p.variableSymbol}</span>
               </p>
             </div>
-            <p class="text-lg font-semibold text-gray-900 whitespace-nowrap">{formattedAmount} Kč</p>
+            <div class="text-right">
+              <p class="text-lg font-semibold text-gray-900 whitespace-nowrap">{formattedAmount} Kč</p>
+              <p class="text-xs text-gray-700 mt-1 whitespace-nowrap">vč. DPH {VAT_RATE} % ({formatHalere(splitVat(p.amount).vat)} Kč)</p>
+            </div>
           </div>
         </section>
 

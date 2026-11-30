@@ -1,12 +1,13 @@
 import type { FC } from "hono/jsx";
 import { Layout } from "./layout";
 import { formatCzk, type Prices } from "../lib/prices";
+import { SUPPLIER, VAT_RATE } from "../config/payment";
 
 /**
  * Datum účinnosti aktuálního znění. Uvádí se na stránce i v potvrzovacím
  * e-mailu, aby bylo doložitelné, které znění zákazník dostal.
  */
-export const TERMS_EFFECTIVE_DATE = "25. 10. 2026";
+export const TERMS_EFFECTIVE_DATE = "30. 11. 2026";
 
 /**
  * Samotný text podmínek, bez stránkového obalu. Sdílí ho `/terms` i potvrzovací
@@ -21,9 +22,9 @@ export const TermsContent: FC<{ prices: Prices }> = ({ prices }) => (
       <h1>Obchodní podmínky</h1>
       <p>Poslední aktualizace: {TERMS_EFFECTIVE_DATE}</p>
       <p>
-        Provozovatel: <strong>Patrick Zandl</strong>, IČO 43943420,
+        Provozovatel: <strong>Patrick Zandl</strong>, IČO 43943420, DIČ {SUPPLIER.dic},
         se sídlem U Přelízky 1126/6, 250 01 Brandýs nad Labem-Stará Boleslav.
-        Provozovatel není plátcem DPH.
+        Provozovatel je plátcem DPH.
         <br />
         Kontakt: <a href="mailto:patrick@vibecoding.cz">patrick@vibecoding.cz</a>,
         tel. <a href="tel:+420777677077">+420 777 677 077</a>
@@ -40,7 +41,7 @@ export const TermsContent: FC<{ prices: Prices }> = ({ prices }) => (
 
       <h3>2.1 Individuální licence (B2C)</h3>
       <ul>
-        <li>Cena: <strong>{formatCzk(prices.individual)}</strong> za rok</li>
+        <li>Cena: <strong>{formatCzk(prices.individual)}</strong> za rok včetně DPH</li>
         <li>Přístup ke všem kurzům na platformě pro jednoho uživatele</li>
         <li>Přístup je vázán na emailovou adresu použitou při nákupu</li>
         <li>Platnost: <strong>365 dní</strong> od aktivace</li>
@@ -49,7 +50,7 @@ export const TermsContent: FC<{ prices: Prices }> = ({ prices }) => (
 
       <h3>2.2 Firemní (doménová) licence (B2B)</h3>
       <ul>
-        <li>Cena: <strong>{formatCzk(prices.organization)}</strong> za rok</li>
+        <li>Cena: <strong>{formatCzk(prices.organization)}</strong> za rok včetně DPH</li>
         <li>
           Přístup ke všem kurzům pro <strong>všechny uživatele</strong> s
           emailovou adresou na zakoupené doméně (např. @vase-firma.cz)
@@ -76,7 +77,12 @@ export const TermsContent: FC<{ prices: Prices }> = ({ prices }) => (
         <li>Předplatitelé mají tato videa v ceně individuální i firemní licence</li>
       </ul>
 
-      <h2>3. Platební metody a splatnost</h2>
+      <h2>3. Ceny, platební metody a splatnost</h2>
+      <p>
+        Všechny ceny jsou konečné a uvedené <strong>včetně DPH {VAT_RATE} %</strong>.
+        Po přijetí platby zákazník obdrží e-mailem daňový doklad (fakturu).
+        Zálohový doklad k objednávce placené převodem není daňovým dokladem.
+      </p>
 
       <h3>3.1 Platba kartou (Stripe)</h3>
       <p>
@@ -222,9 +228,9 @@ export const TermsContent: FC<{ prices: Prices }> = ({ prices }) => (
       <h2>6. Obnova přístupu</h2>
       <p>
         Přístup aktivovaný kartou přes Stripe se obnovuje automaticky jako
-        roční předplatné. Zákazník obdrží upozornění e-mailem před každým
-        obnovením. Automatické obnovení lze kdykoli zrušit v Zákaznickém
-        portálu Stripe.
+        roční předplatné, a to za cenu sjednanou při nákupu. Zákazník obdrží
+        upozornění e-mailem před každým obnovením. Automatické obnovení lze
+        kdykoli zrušit v Zákaznickém portálu Stripe.
       </p>
       <p>
         Přístup aktivovaný bankovním převodem (FIO) se <strong>neobnovuje

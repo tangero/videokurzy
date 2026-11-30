@@ -122,10 +122,32 @@ export const FIO_PAYMENT_REMINDER_DAYS = [2, 5] as const;
 /** Prefix pro číslo zálohového dokladu (ZD-YYYY-NNN). */
 export const PROFORMA_PREFIX = "ZD";
 
+/**
+ * Plátce DPH od 27. 11. 2026 (rozhodnutí Patricka 30. 11. 2026). Ceny v ceníku jsou
+ * KONEČNÉ, včetně DPH. Rozhoduje den uskutečnění zdanitelného plnění (u nás den
+ * zaplacení): platba před tímto dnem se fakturuje bez DPH, od něj s 21 %.
+ */
+export const VAT_PAYER_SINCE = "2026-11-27";
+export const VAT_RATE = 21;
+
+/** Režim DPH faktury podle DUZP (`YYYY-MM-DD`). Částka je vždy konečná cena (s DPH). */
+export function vatForDate(taxableOn: string): { vatPriceMode: "with_vat" | "without_vat"; vatRate: number } {
+  return taxableOn >= VAT_PAYER_SINCE
+    ? { vatPriceMode: "with_vat", vatRate: VAT_RATE }
+    : { vatPriceMode: "without_vat", vatRate: 0 };
+}
+
+/** Rozpad konečné ceny s DPH na základ a daň (zaokrouhleno na haléře). */
+export function splitVat(gross: number, rate = VAT_RATE): { base: number; vat: number } {
+  const base = Math.round((gross / (1 + rate / 100)) * 100) / 100;
+  return { base, vat: Math.round((gross - base) * 100) / 100 };
+}
+
 /** Dodavatel — pro zálohový doklad. (Fakturoid si svého dodavatele drží sám.) */
 export const SUPPLIER = {
   name: "Patrick Zandl",
   ico: "43943420",
+  dic: "CZ7408269913",
   email: "patrick@zandl.cz",
   address: "U Přelízky 1126/6",
   city: "Brandýs nad Labem-Stará Boleslav",

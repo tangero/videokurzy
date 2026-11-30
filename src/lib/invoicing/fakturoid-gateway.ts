@@ -15,6 +15,7 @@
  * deterministický a Fakturoid-only.
  */
 
+import { vatForDate } from "../../config/payment";
 import { apiRequest, type FakturoidEnv } from "../fakturoid";
 import type { JobKind } from "./jobs";
 
@@ -144,10 +145,12 @@ export async function ensureInvoiceCreated(
     subject_id: subjectId,
     payment_method: "bank",
     currency: "CZK",
-    vat_price_mode: "without_vat",
+    // Částka je konečná cena (s DPH): od registrace k DPH se v ní 21 % vyčlení,
+    // total faktury tak zůstane = zaplacená částka a sedí i záznam platby (krok 2).
+    vat_price_mode: vatForDate(input.paidOn).vatPriceMode,
     issued_on: input.paidOn,
     taxable_fulfillment_due: input.paidOn,
-    lines: [{ name: input.lineName, quantity: 1, unit_price: input.amount, vat_rate: 0 }],
+    lines: [{ name: input.lineName, quantity: 1, unit_price: input.amount, vat_rate: vatForDate(input.paidOn).vatRate }],
     note: [NOTE_PAID, input.noteSuffix].filter(Boolean).join(" "),
   });
   return { invoiceId: created.id, subjectId, adopted: false };

@@ -114,7 +114,7 @@ export function fioPendingHtml(
     : "";
   return emailWrapper(`
     <p style="font-size: 16px; line-height: 1.5;">Děkujeme za objednávku!</p>
-    <p style="font-size: 16px; line-height: 1.5;">Pro aktivaci přístupu uhraďte <strong>${formattedAmount} Kč</strong> bankovním převodem do <strong>${dueDate}</strong>.</p>
+    <p style="font-size: 16px; line-height: 1.5;">Pro aktivaci přístupu uhraďte <strong>${formattedAmount} Kč</strong> (vč. DPH) bankovním převodem do <strong>${dueDate}</strong>.</p>
     ${primaryButton(payUrl, "Zobrazit platební údaje, QR kód a doklad")}
     ${proformaBlock}
     <p style="font-size: 14px; color: #4b5563; line-height: 1.5;">
@@ -203,7 +203,7 @@ export function lessonExpiryReminderHtml(opts: {
         <li>nové epizody, které během roku přibudou</li>
         <li>týdenní Novinky v Claude Code česky</li>
       </ul>
-      <p style="font-size: 15px; line-height: 1.6; color: ${BRAND_DARK}; margin: 12px 0 0;">${price}&nbsp;Kč na rok.</p>
+      <p style="font-size: 15px; line-height: 1.6; color: ${BRAND_DARK}; margin: 12px 0 0;">${price}&nbsp;Kč na rok včetně DPH.</p>
     </div>
     ${primaryButton(opts.subscribeUrl, "Objednat roční předplatné")}
     <p style="font-size: 14px; color: ${TEXT_MUTED}; line-height: 1.5;">
