@@ -4,6 +4,9 @@ Operační manuál pro práci na tomhle projektu. Architektura, stack a setup js
 v [`README.md`](./README.md); design konvence v [`.impeccable.md`](./.impeccable.md).
 Tady jsou jen pravidla a pasti specifické pro tento repozitář.
 
+## Navázání na předchozí session
+Na začátku session si přečti `docs/todo.md` → `## Kde jsme skončili` a navaž na první krok.
+
 ## Workflow před commitem
 Vždy spusť:
 
@@ -76,6 +79,20 @@ v `handleCheckoutCompleted`, `/checkout/lesson/:slug`, `src/lib/lesson-expiry-re
 - Prodávat jde jen video mimo hlavní Bunny library (`bunnyLibraryId` není NULL), hlavní nemá ochranu tokenem.
 - Kupující nedostává onboarding ani newsletter; jen potvrzení, fakturu a připomínku 7 dní před koncem
   s nabídkou předplatného (předplatitelům se nepošle). Refund se řeší ručně (`status = 'refunded'`).
+
+## DPH — plátce od 27. 11. 2026
+Rozhodnutí Patricka (30. 11. 2026): provozovatel je plátce DPH 21 % od **27. 11. 2026** (DIČ CZ7408269913).
+- **Ceny jsou konečné vč. DPH**: DPH se z ceny vyčleňuje (`splitVat`), nikdy nepřičítá. Ceny žijí v `site_config`
+  (`/admin/settings`), ne v kódu; osobní předplatné se zvedá na 3 500 Kč vč. DPH (mění Patrick sám), firemní licence beze změny.
+- **Faktura podle dne zaplacení**: `vatForDate(paidOn)` v `src/config/payment.ts` → do 26. 11. `without_vat` 0 %, od 27. 11.
+  `with_vat` 21 %. Musí být `with_vat`, aby celková částka faktury = zaplacená částka (kontrola v `ensurePaymentRecorded`).
+  Natvrdo `vat_rate: 0` ve Fakturoidu nepomůže ani nastavení účtu jako plátce.
+- Zálohový doklad (proforma) není daňový doklad; uvádí DIČ dodavatele a rozpad základ/DPH. Podmínky: `TERMS_EFFECTIVE_DATE`
+  v `src/views/terms.tsx`; DIČ v podmínkách zůstává (rozhodnuto 30. 11., je veřejné v registru plátců).
+- Zahraniční firmy z EU s DIČ: zatím 21 % jako všem, řeší se ručně (žádný reverse charge).
+- Stripe předplatné se obnovuje za cenu sjednanou při nákupu (`price_data` je fixní) — podmínky to slibují.
+- Druhý web (vibecoding-site) má vlastní `vatPayerSince`; faktury za **školení** tam mají cenu **bez DPH** (21 % se přičte,
+  DUZP = poslední termín školení, DIČ odběratele z ARES; PR vibecoding-site #744).
 
 ## Bunny — více video library
 Lekce má `bunnyLibraryId` (NULL = hlavní library z `BUNNY_LIBRARY_ID` /

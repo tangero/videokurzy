@@ -92,3 +92,28 @@ expects Better Auth OAuth provider tables such as `oauthApplication`,
 not consumed by that plugin. Discovery metadata works, but external OIDC
 client onboarding is not production-ready until the auth module is migrated to
 the current Better Auth OAuth provider plugin and matching schema.
+
+## Plný běh testů je občas flaky (2026-11-30)
+
+`npm test` občas spadne v nesouvisejících souborech (timeouty, rate limit v
+`tests/routes/proforma.test.ts`, „po vyčerpání pokusů“ v
+`tests/lib/invoicing/processor.test.ts`), hlavně když běh trvá nezvykle dlouho.
+Než začneš „opravovat“, pusť sadu znovu beze změny: 30. 11. první běh 6 pádů,
+druhý 836/836. Skutečná chyba padá opakovaně.
+
+## Tvrzení o vibecoding-site ověřuj proti `origin/main` (2026-11-30)
+
+Lokální klon `~/GitHub/vibecoding-site` bývá na staré rozpracované větvi
+(30. 11. o 10 commitů pozadu). Grep v pracovní kopii pak tvrdí stav, který na
+produkci už neplatí. Používej `git fetch && git grep … origin/main` nebo
+čistý `git worktree add … origin/main`; rozpracovanou větev ani `.gitignore`
+uživatele neměň.
+
+## Týden nástroje bez vydání (tools.week, 2026-11-30)
+
+Týden, kdy nástroj (např. Muse Code w48) nevydal verzi a změnila se jen
+dokumentace, shodil `buildToolWeek` na `Math.min()` nad prázdným polem →
+`RangeError` v `toISOString()` → zpráva v DLQ. Opraveno v PR #69 (rozsah =
+hranice týdne). Po podobné opravě je potřeba týden znovu postavit v
+`/admin/tools/<tool>?week=YYYY-wNN`; DLQ alert interní úlohy už ten odkaz nese.
+
