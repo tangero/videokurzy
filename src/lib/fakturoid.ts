@@ -8,6 +8,7 @@
  */
 
 import { maskEmail } from "./errors";
+import { vatForDate } from "../config/payment";
 
 const API_BASE = "https://app.fakturoid.cz/api/v3";
 const USER_AGENT = "VibeCoding kurzy (patrick@zandl.cz)";
@@ -301,7 +302,7 @@ async function createInvoice(
     subject_id: subjectId,
     payment_method: "bank",
     currency: "CZK",
-    vat_price_mode: "without_vat",
+    vat_price_mode: vatForDate(today).vatPriceMode,
     issued_on: today,
     taxable_fulfillment_due: today,
     lines: [
@@ -309,7 +310,7 @@ async function createInvoice(
         name: lineName,
         quantity: 1,
         unit_price: data.amount,
-        vat_rate: 0,
+        vat_rate: vatForDate(today).vatRate,
       },
     ],
     note: noteParts.join(" "),

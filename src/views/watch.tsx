@@ -323,7 +323,7 @@ export const WatchPage: FC<WatchProps> = ({
                 <div style="flex:1;min-width:240px">
                   <h4>Tohle byla poslední bezplatná epizoda.</h4>
                   <p>
-                    Za 3&nbsp;000&nbsp;Kč/rok odemkneš zbývajících 7 epizod a všechny budoucí
+                    S ročním předplatným odemkneš zbývajících 7 epizod a všechny budoucí
                     kurzy.
                   </p>
                 </div>

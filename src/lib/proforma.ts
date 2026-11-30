@@ -11,6 +11,8 @@
 import {
   SUPPLIER,
   PROFORMA_PREFIX,
+  VAT_RATE,
+  splitVat,
   bankDetails,
   type TransferBank,
 } from "../config/payment";
@@ -45,6 +47,11 @@ function fmtDate(d: Date): string {
 
 function fmtAmount(n: number): string {
   return n.toLocaleString("cs-CZ");
+}
+
+/** Částka na haléře (rozpad DPH): 2 892,56. */
+function fmtVat(n: number): string {
+  return n.toLocaleString("cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function lineItemLabel(data: ProformaData): string {
@@ -109,8 +116,9 @@ export function generateProformaHtml(data: ProformaData): string {
       <p>${esc(SUPPLIER.address)}</p>
       <p>${esc(SUPPLIER.zip)} ${esc(SUPPLIER.city)}</p>
       <p>IČO: ${esc(SUPPLIER.ico)}</p>
+      <p>DIČ: ${esc(SUPPLIER.dic)}</p>
       <p>${esc(SUPPLIER.email)}</p>
-      <p style="color:#888;font-size:12px;margin-top:8px">Neplátce DPH.</p>
+      <p style="color:#888;font-size:12px;margin-top:8px">Plátce DPH.</p>
     </div>
     <div class="box">
       <h3>Odběratel</h3>
@@ -133,7 +141,8 @@ export function generateProformaHtml(data: ProformaData): string {
     </tbody>
   </table>
 
-  <p class="total">Celkem k úhradě: ${fmtAmount(data.amount)} Kč</p>
+  <p style="text-align:right;color:#666;font-size:13px;margin:4px 0">Základ ${fmtVat(splitVat(data.amount).base)} Kč, DPH ${VAT_RATE} % ${fmtVat(splitVat(data.amount).vat)} Kč</p>
+  <p class="total">Celkem k úhradě vč. DPH: ${fmtAmount(data.amount)} Kč</p>
 
   <div class="payment-box">
     <p><strong>Platební údaje</strong></p>

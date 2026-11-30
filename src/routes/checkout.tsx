@@ -1001,6 +1001,7 @@ checkoutRoutes.get("/checkout/pay/:vs", async (c) => {
           city: SUPPLIER.city,
           zip: SUPPLIER.zip,
           ico: SUPPLIER.ico,
+          dic: SUPPLIER.dic,
           email: SUPPLIER.email,
         }}
         companyName={p.companyName}

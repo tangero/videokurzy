@@ -1,6 +1,7 @@
 import type { FC } from "hono/jsx";
 import { Layout } from "./layout";
 import { LessonSearchForm } from "./lesson-search";
+import { splitVat } from "../config/payment";
 
 type DiscountStageView =
   | { kind: "off" }
@@ -82,7 +83,7 @@ const faqItems = (priceOrganization: number) => [
   { q: "Potřebuju umět programovat?", a: "Ne. Kurz je stavěný pro netechnické lidi — projektové manažery, analytiky, produkťáky. Pracujeme s přirozeným jazykem, ne se syntaxí." },
   { q: "Co když mi to nesedne?", a: "První modul (3 epizody) je zdarma — vyzkoušíte si to bez rizika. Pak máte 14 dní na refund, pokud jste prošli méně než polovinou." },
   { q: "Jak dlouho mám přístup?", a: "Jeden rok od nákupu. Obnovuje se automaticky, ale kdykoliv můžete zrušit ve Stripe Customer Portalu." },
-  { q: "Firemní licence — jak to funguje?", a: `Zaplatíte ${fmtPrice(priceOrganization)}/rok a uvedete doménu (např. firma.cz). Všichni zaměstnanci s emailem na té doméně se mohou přihlásit magic linkem a mají přístup k celému obsahu.` },
+  { q: "Firemní licence — jak to funguje?", a: `Zaplatíte ${fmtPrice(priceOrganization)}/rok včetně DPH a uvedete doménu (např. firma.cz). Všichni zaměstnanci s emailem na té doméně se mohou přihlásit magic linkem a mají přístup k celému obsahu.` },
   { q: "Dostanu fakturu?", a: "Ano, automaticky přes Stripe. Pro firmy dodáváme standardní daňový doklad v CZK." },
   { q: "Budou další kurzy?", a: "Ano. Předplatné je na celou platformu — jakmile vydáme další kurz, máte k němu přístup automaticky." },
 ];
@@ -394,7 +395,7 @@ export const LandingPage: FC<LandingProps> = ({
                   style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"
                   class="price-number"
                 >
-                  <span>{fmtPrice(discountedIndividual)}<small>/ rok</small></span>
+                  <span>{fmtPrice(discountedIndividual)}<small>/ rok vč. DPH</small></span>
                   <span style="font-size:0.55em;color:var(--muted);text-decoration:line-through;font-weight:400">
                     {fmtPrice(priceIndividual)}
                   </span>
@@ -410,7 +411,7 @@ export const LandingPage: FC<LandingProps> = ({
               </>
             ) : (
               <div class="price-number">
-                {fmtPrice(priceIndividual)}<small>/ rok</small>
+                {fmtPrice(priceIndividual)}<small>/ rok vč. DPH</small>
               </div>
             )}
             <ul class="price-features">
@@ -444,7 +445,7 @@ export const LandingPage: FC<LandingProps> = ({
                   style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"
                   class="price-number"
                 >
-                  <span>{fmtPrice(discountedOrganization)}<small>/ rok</small></span>
+                  <span>{fmtPrice(discountedOrganization)}<small>/ rok vč. DPH</small></span>
                   <span style="font-size:0.55em;color:var(--muted);text-decoration:line-through;font-weight:400">
                     {fmtPrice(priceOrganization)}
                   </span>
@@ -460,9 +461,12 @@ export const LandingPage: FC<LandingProps> = ({
               </>
             ) : (
               <div class="price-number">
-                {fmtPrice(priceOrganization)}<small>/ rok</small>
+                {fmtPrice(priceOrganization)}<small>/ rok vč. DPH</small>
               </div>
             )}
+            <div class="mono muted" style="margin-top:-6px;margin-bottom:8px;font-size:0.8rem">
+              {fmtPrice(Math.round(splitVat(showAutoDiscount ? discountedOrganization : priceOrganization).base))} bez DPH
+            </div>
             <ul class="price-features">
               {benefitsOrganization.map((b) => (
                 <li>

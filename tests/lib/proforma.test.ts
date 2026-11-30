@@ -60,8 +60,19 @@ describe("generateProformaHtml", () => {
     // Stačí ověřit, že nepřibyl IČO řádek odběratele s neexistujícím IČO.
     expect(html).not.toContain("IČO: undefined");
     expect(html).not.toContain("IČO: null");
-    expect(html).not.toContain("DIČ:");
+    // DIČ má jen dodavatel (plátce DPH), odběratel bez firemních údajů ne.
+    const buyer = html.slice(html.indexOf("<h3>Odběratel</h3>"));
+    expect(buyer).not.toContain("DIČ:");
     expect(html).toContain("buyer@example.com");
+  });
+
+  it("dodavatel je plátce DPH: DIČ, rozpad ceny a celkem vč. DPH", () => {
+    const html = generateProformaHtml({ ...base, type: "individual", domain: null, amount: 3500 });
+    expect(html).toContain("DIČ: CZ7408269913");
+    expect(html).toContain("Plátce DPH.");
+    expect(html).not.toContain("Neplátce");
+    expect(html).toMatch(/Základ 2\s892,56 Kč, DPH 21 % 607,44 Kč/);
+    expect(html).toContain("Celkem k úhradě vč. DPH");
   });
 
   it("escapes HTML in user-provided fields", () => {

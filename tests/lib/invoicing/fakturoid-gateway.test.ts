@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { splitVat } from "../../../src/config/payment";
 import {
   invoiceLineName,
   ensureSubjectId,
@@ -92,6 +93,18 @@ describe("ensureInvoiceCreated", () => {
     expect((post?.body as Record<string, unknown>).issued_on).toBe("2026-06-27");
   });
 
+  it("DPH podle dne zaplacení: před 27. 11. 2026 bez DPH, od něj 21 % z konečné ceny", async () => {
+    const mk = () => mockApi({ get: () => [], post: (p) => (p === "subjects.json" ? { id: 5 } : { id: 200 }) });
+    const line = async (paidOn: string) => {
+      const { api, calls } = mk();
+      await ensureInvoiceCreated(api, { ...input, amount: 3500, paidOn });
+      const body = calls.find((c) => c.path === "invoices.json")!.body as { vat_price_mode: string; lines: { unit_price: number; vat_rate: number }[] };
+      return { mode: body.vat_price_mode, ...body.lines[0]! };
+    };
+    expect(await line("2026-11-26")).toMatchObject({ mode: "without_vat", vat_rate: 0, unit_price: 3500 });
+    expect(await line("2026-11-27")).toMatchObject({ mode: "with_vat", vat_rate: 21, unit_price: 3500 });
+  });
+
   it("noteSuffix (VS u bankovní platby) se přidá do poznámky", async () => {
     const { api, calls } = mockApi({
       get: () => [],
@@ -147,5 +160,12 @@ describe("ensureInvoiceSent", () => {
     const post = calls.find((c) => c.method === "POST");
     expect(post?.path).toBe("invoices/1/message.json");
     expect((post?.body as Record<string, unknown>).email).toBe("a@b.cz");
+  });
+});
+
+describe("splitVat", () => {
+  it("rozpad konečné ceny s DPH 21 % na základ a daň", () => {
+    expect(splitVat(3500)).toEqual({ base: 2892.56, vat: 607.44 });
+    expect(splitVat(15000)).toEqual({ base: 12396.69, vat: 2603.31 });
   });
 });
