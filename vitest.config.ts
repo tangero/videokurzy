@@ -22,6 +22,8 @@ export default defineConfig({
       };
     }),
   ],
+  // Vite od verze 8.1 nebere JSX z tsconfig.json pro soubory mimo jeho `include`, tedy pro tests/.
+  oxc: { jsx: { runtime: "automatic", importSource: "hono/jsx" } },
   test: {
     exclude: [...configDefaults.exclude, "**/.claude/**"],
     setupFiles: ["./tests/setup-db.ts"],
