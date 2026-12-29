@@ -1,10 +1,66 @@
 import { Hono } from "hono";
 import type { Env, Variables } from "../types";
-import { createAuth } from "../lib/auth";
-import { LoginPage } from "../views/login";
-import { MagicLinkSentPage } from "../views/login";
+import { CONFIRM_LOGIN_PATH, createAuth } from "../lib/auth";
+import { ConfirmLoginPage, LoginPage, MagicLinkSentPage } from "../views/login";
 
 const auth = new Hono<{ Bindings: Env; Variables: Variables }>();
+
+const VERIFY_PATH = "/api/auth/magic-link/verify";
+const VERIFY_FIELDS = ["token", "callbackURL", "errorCallbackURL", "newUserCallbackURL"] as const;
+
+/** Vybere jen parametry, které ověření zná. Bez tokenu null. */
+function verifyFields(get: (name: string) => unknown): Record<string, string> | null {
+  const fields: Record<string, string> = {};
+  for (const name of VERIFY_FIELDS) {
+    const value = get(name);
+    if (typeof value === "string" && value) fields[name] = value;
+  }
+  return fields.token ? fields : null;
+}
+
+/**
+ * Odeslala formulář naše stránka? Cizí (i jiná subdoména) by jinak mohla návštěvníka
+ * přihlásit do svého účtu. Bez hlavičky Origin rozhodne Sec-Fetch-Site, bez obou ne.
+ */
+function isOwnForm(req: Request): boolean {
+  const origin = req.headers.get("Origin");
+  if (origin !== null) return origin === new URL(req.url).origin;
+  return req.headers.get("Sec-Fetch-Site") === "same-origin";
+}
+
+// Starší e-maily vedou přímo na ověření, které by token spotřebovalo už otevřením.
+auth.get(VERIFY_PATH, (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.redirect(`${CONFIRM_LOGIN_PATH}${new URL(c.req.url).search}`);
+});
+
+auth.get(CONFIRM_LOGIN_PATH, (c) => {
+  const fields = verifyFields((name) => c.req.query(name));
+  if (!fields) return c.redirect("/login?error=INVALID_TOKEN");
+  c.header("Cache-Control", "no-store");
+  // Adresa nese token, dál smí jen původ. S `no-referrer` by formulář poslal Origin: null.
+  c.header("Referrer-Policy", "strict-origin");
+  return c.html(<ConfirmLoginPage action={CONFIRM_LOGIN_PATH} fields={fields} />);
+});
+
+auth.post(CONFIRM_LOGIN_PATH, async (c) => {
+  c.header("Cache-Control", "no-store");
+  if (!isOwnForm(c.req.raw)) return c.redirect("/login?error=FOREIGN_FORM", 303);
+  const form = await c.req.formData();
+  const fields = verifyFields((name) => form.get(name));
+  if (!fields) return c.redirect("/login?error=INVALID_TOKEN", 303);
+
+  const headers = new Headers(c.req.raw.headers);
+  headers.delete("Content-Type");
+  headers.delete("Content-Length");
+  const url = new URL(VERIFY_PATH, c.req.url);
+  url.search = new URLSearchParams(fields).toString();
+  const res = await createAuth(c.env, c.executionCtx).handler(new Request(url, { headers }));
+  if (res.status >= 300 && res.status < 400) return res;
+  // Bez přesměrování odpovídá Better Auth jen JSONem: vyčerpaný limit nebo nedovolená návratová adresa.
+  console.warn("[login/potvrdit] Better Auth returned", res.status);
+  return c.redirect(`/login?error=${res.status === 429 ? "TOO_MANY_REQUESTS" : "FAILED"}`, 303);
+});
 
 // Better Auth handler — handles all /api/auth/* routes
 auth.all("/api/auth/*", async (c) => {
@@ -23,8 +79,12 @@ const MAGIC_LINK_ERRORS: Record<string, string> = {
     "Platnost odkazu vypršela (odkaz platí 10 minut). Nechte si prosím poslat nový.",
   ATTEMPTS_EXCEEDED:
     "Tento odkaz už byl použit. Nechte si prosím poslat nový.",
+  TOO_MANY_REQUESTS:
+    "Příliš mnoho pokusů. Počkejte prosím minutu a otevřete odkaz z e-mailu znovu.",
+  FOREIGN_FORM:
+    "Přihlášení se nepodařilo potvrdit. Otevřete prosím odkaz z e-mailu znovu přímo v prohlížeči.",
   INVALID_TOKEN:
-    "Odkaz je neplatný nebo už byl použit. Nechte si prosím poslat nový.",
+    "Odkaz je neplatný, vypršel nebo už byl použit. Nechte si prosím poslat nový.",
 };
 
 const magicLinkErrorMessage = (code: string | undefined): string | undefined => {
@@ -99,22 +159,25 @@ auth.post("/login/send", async (c) => {
   await c.env.KV.put(loginKey, String(sentCount + 1), { expirationTtl: 120 });
 
   const authInstance = createAuth(c.env, c.executionCtx);
-  const res = await authInstance.handler(
-    new Request(new URL("/api/auth/sign-in/magic-link", c.req.url).toString(), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      // errorCallbackURL: bez něj Better Auth při neplatném/vypršelém/použitém
-      // tokenu redirectuje na callbackURL (/dashboard) s ?error=..., tam
-      // requireAuth uvidí prázdnou session a mlčky přesměruje na /login —
-      // uživatel skončí na přihlašovacím formuláři bez vysvětlení. Míříme
-      // chybu rovnou na /login, kde ji umíme zobrazit.
-      body: JSON.stringify({ email, callbackURL, errorCallbackURL: "/login" }),
-    })
-  );
+  // Volání přes `api` nepočítá limit podle IP, ten by zastavil školení za jednou adresou.
+  // Četnost hlídá limit na e-mail výš.
+  // Chybu odeslání (Resend) `api` vyhodí, i s asResponse. Zpracuje ji větev níž.
+  const res = await authInstance.api.signInMagicLink({
+    headers: new Headers(),
+    asResponse: true,
+    // errorCallbackURL: bez něj Better Auth při neplatném/vypršelém/použitém
+    // tokenu redirectuje na callbackURL (/dashboard) s ?error=..., tam
+    // requireAuth uvidí prázdnou session a mlčky přesměruje na /login —
+    // uživatel skončí na přihlašovacím formuláři bez vysvětlení. Míříme
+    // chybu rovnou na /login, kde ji umíme zobrazit.
+    body: { email, callbackURL, errorCallbackURL: "/login" },
+  }).catch((err: unknown) => {
+    console.error("[login/send] odeslání selhalo:", (err as Error)?.message);
+    return null;
+  });
 
-  if (!res.ok) {
-    const body = await res.text();
-    console.error("[login/send] Better Auth returned", res.status, body);
+  if (!res?.ok) {
+    if (res) console.error("[login/send] Better Auth returned", res.status, await res.text());
     const msg = "Nepodařilo se odeslat magický odkaz. Zkuste to prosím znovu.";
     if (isHtmx) {
       return c.html(

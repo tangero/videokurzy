@@ -17,72 +17,47 @@
   corruption at DB level. No additional safeguard needed for single-user
   self-service flows.
 
-## Magic link a `allowedAttempts` (link scannery)
+## Magic link: odkaz vede na mezistránku (skenery pošty)
 
-Better Auth defaultuje `magicLink({ allowedAttempts: 1 })` — **první** GET na
-verify URL token spálí. Tím GETem ale často není klik uživatele, nýbrž
-automatický prefetch: Microsoft Defender Safe Links, antivirové skenery odkazů
-(ESET, Avast, Bitdefender) nebo náhled mailového klienta. Uživatel pak klikne,
-dostane `ATTEMPTS_EXCEEDED`, verify nenastaví cookie a on skončí zpátky na
-`/login` — bez jakéhokoli vysvětlení. Nahlášeno zákazníkem 2026-08-19,
-reprodukováno v `tests/routes/magic-link-verify.test.ts`.
+Odkaz z e-mailu často otevře dřív než člověk automat: Microsoft Defender Safe
+Links, antiviry (ESET, Avast, Bitdefender) nebo náhled poštovního klienta.
+Better Auth token při otevření verify URL spotřebuje a od 1.6.11 platí jen
+jednou, `allowedAttempts` už nic nedělá. Uživatel by skončil na `/login`
+(nahlášeno zákazníkem 2026-08-19).
 
-Nastaveno `allowedAttempts: 3` v `src/lib/auth.ts`. Nesnižovat zpět na 1:
-proti brute-force chrání entropie tokenu (32 náhodných znaků) a 10min
-platnost, ne tenhle counter.
+Odkaz proto vede na `/login/potvrdit`. GET jen zobrazí tlačítko, token spotřebuje
+až POST. Přímý GET na `/api/auth/magic-link/verify` na mezistránku přesměruje.
 
-Druhá půlka problému byla viditelnost: verify redirectuje při chybě na
-`callbackURL` s `?error=...`, což bylo `/dashboard` → `requireAuth` uviděl
-prázdnou session a mlčky přesměroval na `/login`, čímž se `error` zahodil.
-`/login/send` proto posílá `errorCallbackURL: "/login"` a GET `/login`
-překládá kódy (`EXPIRED_TOKEN`, `ATTEMPTS_EXCEEDED`, `INVALID_TOKEN`) na české
-hlášky. Neznámý kód padá na obecnou hlášku — syrový kód se uživateli nikdy
-nevypisuje.
+- Mezistránka má v adrese token: nesmí na ni htmx, měření ani pixely
+  (`noScripts` v `Layout`, výjimka v `src/index.tsx`).
+- `Referrer-Policy` je `strict-origin`: `same-origin` by token poslal v `Referer`
+  našim dalším stránkám a jejich pixelům, s `no-referrer` by formulář poslal
+  `Origin: null` a kontrola původu by ho odmítla.
+- POST přijme jen formulář z vlastní adresy (`isOwnForm`), jinak by cizí stránka
+  mohla návštěvníka přihlásit do svého účtu.
+- `/login/send` posílá `errorCallbackURL: "/login"`, jinak se `?error=` cestou
+  přes `/dashboard` ztratí. GET `/login` kódy překládá, syrový kód nevypisuje.
 
-### Testování verify: pozor na unhandled rejections
+### Testy: přesměrování není chyba
 
-`magicLinkVerify` signalizuje redirect přes `throw ctx.redirect(...)` — a to
-i při **úspěchu** (`magic-link/index.mjs:162-163`), ne jen na chybové větvi.
-Better Auth výjimku sám zachytí a převede na Response, ale Vitest ji stihne
-zahlédnout jako unhandled rejection a shodí běh **exit kódem 1 i při zelených
-asercích** (`Tests 7 passed` + `Errors 6 errors`).
+Better Auth přesměrovává výjimkou `APIError` se stavem `FOUND`, i při úspěchu.
+Sám ji zachytí, Vitest ji ale hlásí jako neošetřenou. `vitest.config.ts` proto
+ignoruje přesně tuto výjimku a napodobený výpadek Resendu, všechny ostatní běh
+dál shodí.
 
-Proto v testech verify nevoláme přes `SELF.fetch` na URL s `callbackURL`, ale:
+## Better Auth 1.7: na co si dát pozor
 
-1. `auth.api.magicLinkVerify({ query: { token }, asResponse: true })` **bez
-   `callbackURL`** → handler vrací `ctx.json(...)` (řádek 157), žádná výjimka.
-2. Chybové větve (vyčerpaný/neplatný token) netestovat voláním Better Auth
-   vůbec — `redirectWithError` (řádek 118) vyhazuje vždy a `errorCallbackURL`
-   fallbackuje na `callbackURL` a ten na `"/"`, takže se výjimce nedá vyhnout.
-   Místo toho ověřit `attempt` counter přímo ve `verification` tabulce; je to
-   tatáž hodnota, kterou plugin porovnává s `allowedAttempts` na řádku 129.
-
-Vzor: `tests/routes/magic-link-verify.test.ts`. Nepotlačovat globálně ve
-`vitest.config.ts` — maskovalo by to skutečné chyby jinde.
-
-## Better Auth `magicLinkVerify` invalid-token behavior
-
-`auth.api.magicLinkVerify` on invalid/expired tokens throws an internal
-`APIError` with `statusCode: 302` (redirect to error page). Even when route
-code catches it, Vitest can report it as an unhandled rejection.
-
-Current mitigation: `/internal/auth/verify-token` and
-`/internal/auth/verify-add-email` prevalidate the raw magic-link token in the
-Better Auth `verification` table before calling `magicLinkVerify`. Missing or
-expired tokens return `401 invalid_token` directly; expired rows are deleted.
-Valid tokens still go through Better Auth so session creation stays owned by
-the library.
-
-Affected endpoints:
-- `/internal/auth/verify-token` (Task 7)
-- `/internal/auth/verify-add-email` (Task 10)
-
-**Impact:** Avoids test-runner failures for invalid/expired token cases and
-keeps production behavior explicit.
-
-**Follow-up:** If Better Auth switches magic-link token storage away from
-plain identifiers, update the prevalidation helper in `src/routes/internal.tsx`
-to use the same token hashing strategy.
+- **Omezení pokusů** je potřeba zapnout (`rateLimit.enabled`): výchozí stav závisí
+  na `NODE_ENV`, které knihovna ve Workeru nevidí. Bez známé IP sdílejí všichni jeden limit. IP se bere
+  z `cf-connecting-ip`. Interní volání dělej přes `auth.api.*`, ne přes
+  `auth.handler()` s požadavkem bez hlaviček.
+- **Limit v KV je přibližný** (jeden zápis za vteřinu na klíč, čtení až minutu staré).
+  Přesný by chtěl Durable Object. `/api/auth/get-session` nikdo přes HTTP nevolá:
+  kurzy čtou session přes `auth.api`, vibecoding.cz přes `/internal/auth/me`.
+- **Token** je v tabulce `verification` pod klíčem `magic-link:<token>`
+  (`magicLinkIdentifier`). Používá ho předběžná kontrola v `src/routes/internal.tsx`.
+- **Schéma:** knihovna při startu ověří sloupce v `src/db/auth-schema.ts`. Chybějící
+  sloupec znamená 500 na každé stránce, i když se funkce nepoužívá.
 
 ## OIDC provider prototype (removed 2026-11-04)
 

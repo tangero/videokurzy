@@ -46,8 +46,9 @@ Callback URL must be on `vibecoding.cz`, a subdomain, or `http://localhost:*`.
 - `name` (optional, max 60 chars): display name, used by Better Auth only
   when the account is created by this login.
 
-The link in the e-mail points to `/api/auth/magic-link/verify` on kurzy. Better
-Auth verifies the token there, sets the session cookie (`Domain=.vibecoding.cz`
+The link in the e-mail points to `/login/potvrdit` on kurzy, a page with a single
+confirm button (mail scanners open links, and the token works only once). On
+submit Better Auth verifies the token, sets the session cookie (`Domain=.vibecoding.cz`
 in production) and redirects to `callbackUrl`. It checks `callbackUrl` against
 `trustedOrigins`, so a consumer outside `BETTER_AUTH_URL` must be listed in
 `COMMENTS_TRUSTED_ORIGINS` in `src/lib/auth.ts` (currently

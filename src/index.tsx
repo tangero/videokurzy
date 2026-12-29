@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { Env, Variables } from "./types";
 import { authMiddleware } from "./middleware/auth";
+import { CONFIRM_LOGIN_PATH } from "./lib/auth";
 import { wantsJson, AppError, logServerError } from "./lib/errors";
 import { analyticsSnippet } from "./lib/analytics-snippet";
 import { ErrorPage } from "./views/error";
@@ -48,7 +49,8 @@ app.use("*", async (c, next) => {
   // HTML stránek (pixely se načtou jen po souhlasu — řeší inline loader). Tím se
   // nemusí měnit ~45 call sites <Layout>. Snippet je prázdný, dokud nejsou
   // nakonfigurované pixel IDs (env), takže lokálně/v testech se nevkládá nic.
-  const snippet = analyticsSnippet(c.env);
+  // Mezistránka přihlášení má v adrese token, ten se měřicím službám poslat nesmí.
+  const snippet = c.req.path === CONFIRM_LOGIN_PATH ? "" : analyticsSnippet(c.env);
   if (snippet) {
     body = body.includes("</body>")
       ? body.replace("</body>", `${snippet}</body>`)

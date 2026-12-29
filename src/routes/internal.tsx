@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/d1";
 import { and, desc, eq } from "drizzle-orm";
-import { createAuth } from "../lib/auth";
+import { createAuth, magicLinkIdentifier } from "../lib/auth";
 import { isAllowedCallback } from "../lib/callback-allowlist";
 import { requireInternalSecret } from "../middleware/internal-auth";
 import { addUserEmail, normalizeEmail } from "../lib/user-emails";
@@ -127,14 +127,14 @@ async function validateMagicLinkToken(
   const row = await env.DB.prepare(
     "SELECT expiresAt FROM verification WHERE identifier = ?",
   )
-    .bind(token)
+    .bind(magicLinkIdentifier(token))
     .first<{ expiresAt: number }>();
 
   if (!row) return "invalid";
 
   if (Number(row.expiresAt) < Date.now()) {
     await env.DB.prepare("DELETE FROM verification WHERE identifier = ?")
-      .bind(token)
+      .bind(magicLinkIdentifier(token))
       .run();
     return "invalid";
   }
