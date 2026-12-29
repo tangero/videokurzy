@@ -80,6 +80,36 @@ export const LoginPage: FC<{ prefillEmail?: string; error?: string }> = ({ prefi
   </Layout>
 );
 
+/**
+ * Mezistránka odkazu z e-mailu. Token spotřebuje až odeslání formuláře, takže ho
+ * nespálí skener pošty, který odkaz jen otevře.
+ */
+export const ConfirmLoginPage: FC<{ action: string; fields: Record<string, string> }> = ({ action, fields }) => (
+  <Layout title="Potvrdit přihlášení" noindex noScripts>
+    <div class="container-narrow" style="margin-top:40px">
+      <div class="card" style="padding:36px;text-align:center">
+        <h1 style="font-family:var(--font-head);font-size:1.8rem;font-weight:700;margin:0 0 8px;letter-spacing:-0.01em">
+          Potvrdit přihlášení
+        </h1>
+        <p style="color:var(--muted);margin:0 0 24px">
+          Ještě jedno kliknutí a&nbsp;jste přihlášeni. Pokud jste o&nbsp;přihlášení nežádali, stránku zavřete.
+        </p>
+        <form method="post" action={action}>
+          {Object.entries(fields).map(([name, value]) => (
+            <input type="hidden" name={name} value={value} />
+          ))}
+          <button type="submit" class="btn btn-lg btn-block">
+            Přihlásit se{" "}
+            <span class="arrow">
+              <ArrowIcon />
+            </span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </Layout>
+);
+
 export const MagicLinkSentPage: FC = () => (
   <Layout title="Odkaz odeslán">
     <div class="container-narrow" style="margin-top:40px">

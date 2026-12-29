@@ -93,7 +93,7 @@ describe("POST /internal/auth/verify-add-email", () => {
     )
       .bind(
         "expired-add-email-token-row",
-        "expired-add-email-token",
+        "magic-link:expired-add-email-token",
         JSON.stringify({ email: "expired-add@example.com", attempt: 0 }),
         Date.now() - 60_000,
         Date.now() - 120_000,
@@ -123,7 +123,7 @@ describe("POST /internal/auth/verify-add-email", () => {
     const row = await env.DB.prepare(
       "SELECT id FROM verification WHERE identifier = ?",
     )
-      .bind("expired-add-email-token")
+      .bind("magic-link:expired-add-email-token")
       .first();
     expect(row).toBeNull();
   });

@@ -57,7 +57,7 @@ describe("magic link pro diskuse na www.vibecoding.cz", () => {
     await requestCommentsLink(article, "comments");
     expect(captured.url).toBeTruthy();
     const verify = new URL(captured.url!);
-    expect(verify.pathname).toBe("/api/auth/magic-link/verify");
+    expect(verify.pathname).toBe("/login/potvrdit");
     expect(verify.searchParams.get("callbackURL")).toBe(article);
   });
 

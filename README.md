@@ -39,7 +39,7 @@
 | Platby | Stripe, FIO Banka API |
 | Fakturace | Fakturoid API + ARES |
 | E-mail | Resend (transakční + Automations) |
-| Testy | Vitest + `@cloudflare/vitest-pool-workers` |
+| Testy | Vitest + `@cloudflare/vitest-plugin` |
 
 ## Struktura projektu
 

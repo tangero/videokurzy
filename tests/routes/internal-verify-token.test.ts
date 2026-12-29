@@ -44,7 +44,7 @@ describe("POST /internal/auth/verify-token", () => {
     )
       .bind(
         "expired-token-row",
-        "expired-token",
+        "magic-link:expired-token",
         JSON.stringify({ email: "expired@example.com", attempt: 0 }),
         Date.now() - 60_000,
         Date.now() - 120_000,
@@ -71,7 +71,7 @@ describe("POST /internal/auth/verify-token", () => {
     const row = await env.DB.prepare(
       "SELECT id FROM verification WHERE identifier = ?",
     )
-      .bind("expired-token")
+      .bind("magic-link:expired-token")
       .first();
     expect(row).toBeNull();
   });

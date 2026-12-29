@@ -16,7 +16,7 @@ describe("WatchPage resume lišta", () => {
       hasPaidAccess: true,
       loggedIn: true,
       resumePosition: 323,
-    })
+    }) as never
   );
 
   it("vykreslí lištu pod videem s textem a tlačítkem od začátku", () => {

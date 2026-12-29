@@ -38,6 +38,8 @@ export const account = sqliteTable("account", {
   refreshTokenExpiresAt: integer("refreshTokenExpiresAt", { mode: "timestamp" }),
   scope: text("scope"),
   idToken: text("idToken"),
+  // Hesla nepoužíváme (jen magic link), Better Auth 1.7 ale bez sloupce ve schématu nenastartuje.
+  password: text("password"),
   createdAt: integer("createdAt", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updatedAt", { mode: "timestamp" }).notNull(),
 });

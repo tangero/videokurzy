@@ -11,6 +11,8 @@ interface LayoutProps {
   /** Absolutní URL náhledového obrázku pro og:image / twitter:image. */
   ogImage?: string;
   ogType?: string;
+  /** Stránka s jednorázovým tokenem v adrese: bez htmx a měření, aby adresu neposlaly dál. */
+  noScripts?: boolean;
 }
 
 // Design tokens a komponentní CSS jsou v src/styles/input.css a minifikovány
@@ -38,6 +40,7 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
   ogUrl = "https://kurzy.vibecoding.cz",
   ogImage,
   ogType = "website",
+  noScripts,
   children,
 }) => (
   <html lang="cs">
@@ -66,12 +69,14 @@ export const Layout: FC<PropsWithChildren<LayoutProps>> = ({
         rel="stylesheet"
       />
       <link rel="stylesheet" href="/styles.css" />
-      <script
-        src="https://unpkg.com/htmx.org@2.0.4"
-        integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+"
-        crossorigin="anonymous"
-      ></script>
-      {CF_BEACON_TOKEN && (
+      {!noScripts && (
+        <script
+          src="https://unpkg.com/htmx.org@2.0.4"
+          integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+"
+          crossorigin="anonymous"
+        ></script>
+      )}
+      {CF_BEACON_TOKEN && !noScripts && (
         <script
           defer
           src="https://static.cloudflareinsights.com/beacon.min.js"

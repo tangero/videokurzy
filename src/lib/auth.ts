@@ -10,6 +10,40 @@ import { sendResendEvent } from "./resend";
 /** Origins, kam smí magic link po ověření přesměrovat (kromě BETTER_AUTH_URL). */
 export const COMMENTS_TRUSTED_ORIGINS = ["https://www.vibecoding.cz", "https://vibecoding.cz"];
 
+/** Mezistránka, na kterou vede odkaz z e-mailu. */
+export const CONFIRM_LOGIN_PATH = "/login/potvrdit";
+
+/** Odkaz Better Auth token při otevření rovnou spotřebuje, do e-mailu proto patří mezistránka. */
+function confirmUrl(verifyUrl: string): string {
+  const url = new URL(verifyUrl);
+  url.pathname = CONFIRM_LOGIN_PATH;
+  return url.toString();
+}
+
+/** Pod tímto klíčem drží Better Auth 1.7 token magic linku v tabulce `verification`. */
+export const magicLinkIdentifier = (token: string) => `magic-link:${token}`;
+
+/**
+ * Omezení počtu pokusů v KV. KV neumí přičíst atomicky, souběžné požadavky proto
+ * mohou limit mírně překročit; tak to bylo i se starým rozhraním get/set.
+ */
+export const kvRateLimit = (kv: KVNamespace) => ({
+  consume: async (key: string, rule: { window: number; max: number }) => {
+    const now = Date.now();
+    const windowMs = rule.window * 1000;
+    const val = await kv.get(key);
+    const data = val ? (JSON.parse(val) as { count: number; lastRequest: number }) : null;
+    const active = data !== null && now - data.lastRequest < windowMs;
+    if (active && data.count >= rule.max) {
+      return { allowed: false, retryAfter: Math.ceil((data.lastRequest + windowMs - now) / 1000) };
+    }
+    await kv.put(key, JSON.stringify({ key, count: active ? data.count + 1 : 1, lastRequest: now }), {
+      expirationTtl: Math.max(120, rule.window),
+    });
+    return { allowed: true, retryAfter: null };
+  },
+});
+
 function courseMagicLinkEmail(url: string) {
   return {
     from: "Videokurzy <andrea@vibecoding.cz>",
@@ -44,7 +78,7 @@ function commentsMagicLinkEmail(url: string) {
   };
 }
 
-export function createAuth(env: Env, ctx: ExecutionContext) {
+export function createAuth(env: Env, ctx: Pick<ExecutionContext, "waitUntil">) {
   const db = drizzle(env.DB, { schema: authSchema });
 
   return betterAuth({
@@ -102,7 +136,8 @@ export function createAuth(env: Env, ctx: ExecutionContext) {
 
     plugins: [
       magicLink({
-        sendMagicLink: async ({ email, url, metadata }) => {
+        sendMagicLink: async ({ email, url: verifyUrl, metadata }) => {
+          const url = confirmUrl(verifyUrl);
           const mail = metadata?.purpose === "comments"
             ? commentsMagicLinkEmail(url)
             : courseMagicLinkEmail(url);
@@ -124,19 +159,9 @@ export function createAuth(env: Env, ctx: ExecutionContext) {
           }
         },
         expiresIn: 600, // 10 minutes
-        // Better Auth defaultuje na allowedAttempts: 1, takže PRVNÍ GET na URL
-        // token spálí — a to nemusí být klik uživatele. Odkaz běžně otevřou
-        // link scannery (Microsoft Defender Safe Links, antiviry, prefetch
-        // mailového klienta) dřív, než se člověk k mailu dostane; uživateli pak
-        // verify vrátí ATTEMPTS_EXCEEDED, nenastaví cookie a on skončí zpátky
-        // na /login. Bezpečnostní dopad zvýšení je minimální: token je náhodných
-        // 32 znaků s 10min platností, proti brute-force chrání entropie a rate
-        // limit, ne tenhle counter.
-        // POZOR při upgradu: od better-auth 1.6.11 (i v 1.7) se token spotřebuje
-        // atomicky při prvním ověření a allowedAttempts se ignoruje. Upgrade proto
-        // vyžaduje mezistránku „Potvrdit přihlášení“ (GET jen zobrazí tlačítko,
-        // token spotřebuje až POST). Hlídá to tests/routes/magic-link-verify.test.ts.
-        allowedAttempts: 3,
+        // Token platí na jedno použití. Skenery pošty (Safe Links, antiviry) odkaz
+        // otevřou dřív než člověk, proto vede na CONFIRM_LOGIN_PATH a token spotřebuje
+        // až POST. Hlídá to tests/routes/magic-link-verify.test.ts.
       }),
       // oidcProvider odebrán 2026-11-04: nevyužitý prototyp (žádní klienti),
       // zdroj bezpečnostních advisories v better-auth 1.6.x. Viz docs/auth-master.md.
@@ -145,20 +170,12 @@ export function createAuth(env: Env, ctx: ExecutionContext) {
     rateLimit: {
       window: 60,
       max: 10,
-      customStorage: {
-        set: async (key: string, value: { key: string; count: number; lastRequest: number }) => {
-          await env.KV.put(key, JSON.stringify(value), {
-            expirationTtl: 120,
-          });
-        },
-        get: async (key: string) => {
-          const val = await env.KV.get(key);
-          return val ? JSON.parse(val) : null;
-        },
-      },
+      customStorage: kvRateLimit(env.KV),
     },
 
     advanced: {
+      // Bez známé IP sdílí v Better Auth 1.7 všichni návštěvníci jeden limit.
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
       backgroundTasks: {
         handler: (p) =>
           ctx.waitUntil(
