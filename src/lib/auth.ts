@@ -23,6 +23,12 @@ function confirmUrl(verifyUrl: string): string {
 /** Pod tímto klíčem drží Better Auth 1.7 token magic linku v tabulce `verification`. */
 export const magicLinkIdentifier = (token: string) => `magic-link:${token}`;
 
+/** KV odmítne víc než jeden zápis za vteřinu na stejný klíč. Přihlášení kvůli tomu nesmí spadnout. */
+const kvFailed = (err: unknown) => {
+  console.warn("[auth] rate limit KV:", (err as Error)?.message);
+  return null;
+};
+
 /**
  * Omezení počtu pokusů v KV. KV neumí přičíst atomicky, souběžné požadavky proto
  * mohou limit mírně překročit; tak to bylo i se starým rozhraním get/set.
@@ -31,7 +37,7 @@ export const kvRateLimit = (kv: KVNamespace) => ({
   consume: async (key: string, rule: { window: number; max: number }) => {
     const now = Date.now();
     const windowMs = rule.window * 1000;
-    const val = await kv.get(key);
+    const val = await kv.get(key).catch(kvFailed);
     const data = val ? (JSON.parse(val) as { count: number; lastRequest: number }) : null;
     const active = data !== null && now - data.lastRequest < windowMs;
     if (active && data.count >= rule.max) {
@@ -39,7 +45,7 @@ export const kvRateLimit = (kv: KVNamespace) => ({
     }
     await kv.put(key, JSON.stringify({ key, count: active ? data.count + 1 : 1, lastRequest: now }), {
       expirationTtl: Math.max(120, rule.window),
-    });
+    }).catch(kvFailed);
     return { allowed: true, retryAfter: null };
   },
 });
@@ -168,8 +174,12 @@ export function createAuth(env: Env, ctx: Pick<ExecutionContext, "waitUntil">) {
     ],
 
     rateLimit: {
+      // Výchozí zapnutí závisí na NODE_ENV, které Better Auth 1.7 ve Workeru nevidí.
+      enabled: true,
       window: 60,
       max: 10,
+      // Celá třída za jednou IP potvrzuje přihlášení najednou. Token se uhodnout nedá.
+      customRules: { "/magic-link/verify": { window: 60, max: 60 } },
       customStorage: kvRateLimit(env.KV),
     },
 

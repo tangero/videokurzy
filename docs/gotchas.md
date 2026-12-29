@@ -30,8 +30,11 @@ až POST. Přímý GET na `/api/auth/magic-link/verify` na mezistránku přesmě
 
 - Mezistránka má v adrese token: nesmí na ni htmx, měření ani pixely
   (`noScripts` v `Layout`, výjimka v `src/index.tsx`).
-- `Referrer-Policy` je `same-origin`. S `no-referrer` by prohlížeč u formuláře
-  poslal `Origin: null`.
+- `Referrer-Policy` je `strict-origin`: `same-origin` by token poslal v `Referer`
+  našim dalším stránkám a jejich pixelům, s `no-referrer` by formulář poslal
+  `Origin: null` a kontrola původu by ho odmítla.
+- POST přijme jen formulář z vlastní adresy (`isOwnForm`), jinak by cizí stránka
+  mohla návštěvníka přihlásit do svého účtu.
 - `/login/send` posílá `errorCallbackURL: "/login"`, jinak se `?error=` cestou
   přes `/dashboard` ztratí. GET `/login` kódy překládá, syrový kód nevypisuje.
 
@@ -39,11 +42,13 @@ až POST. Přímý GET na `/api/auth/magic-link/verify` na mezistránku přesmě
 
 Better Auth přesměrovává výjimkou `APIError` se stavem `FOUND`, i při úspěchu.
 Sám ji zachytí, Vitest ji ale hlásí jako neošetřenou. `vitest.config.ts` proto
-ignoruje přesně tuto výjimku, všechny ostatní běh dál shodí.
+ignoruje přesně tuto výjimku a napodobený výpadek Resendu, všechny ostatní běh
+dál shodí.
 
 ## Better Auth 1.7: na co si dát pozor
 
-- **Omezení pokusů:** bez známé IP sdílejí všichni jeden limit. IP se bere
+- **Omezení pokusů** je potřeba zapnout (`rateLimit.enabled`): výchozí stav závisí
+  na `NODE_ENV`, které knihovna ve Workeru nevidí. Bez známé IP sdílejí všichni jeden limit. IP se bere
   z `cf-connecting-ip`. Interní volání dělej přes `auth.api.*`, ne přes
   `auth.handler()` s požadavkem bez hlaviček.
 - **Token** je v tabulce `verification` pod klíčem `magic-link:<token>`

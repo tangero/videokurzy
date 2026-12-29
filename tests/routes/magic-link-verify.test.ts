@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { env, SELF } from "cloudflare:test";
-import { createAuth, kvRateLimit } from "../../src/lib/auth";
+import { kvRateLimit } from "../../src/lib/auth";
 
 // Zachytáváme token z odchozího Resend volání — sendMagicLink v createAuth
 // volá api.resend.com přímo přes globální fetch.
@@ -36,10 +36,11 @@ async function requestMagicLink(email: string): Promise<string> {
 
 /** Odešle formulář mezistránky, jako když člověk klikne na tlačítko. */
 function confirm(link: string, headers: Record<string, string> = {}): Promise<Response> {
+  const all: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded", Origin: "https://example.com", ...headers };
   return SELF.fetch("https://example.com/login/potvrdit", {
     method: "POST",
     redirect: "manual",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", ...headers },
+    headers: Object.fromEntries(Object.entries(all).filter(([, value]) => value)),
     body: new URL(link).searchParams.toString(),
   });
 }
@@ -137,10 +138,11 @@ describe("/login/potvrdit — mezistránka", () => {
     const res = await SELF.fetch(`https://example.com/login/potvrdit?${params}`);
     const html = await res.text();
     expect(html).toContain("Potvrdit přihlášení");
+    expect(html).toContain("jen v&nbsp;tomto prohlížeči".replace("&nbsp;", "\u00a0"));
     expect(html).not.toContain("<script");
     expect(html).not.toContain("zahodit");
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(res.headers.get("referrer-policy")).toBe("same-origin");
+    expect(res.headers.get("referrer-policy")).toBe("strict-origin");
   });
 
   it("bez tokenu vrátí na přihlášení", async () => {
@@ -149,12 +151,18 @@ describe("/login/potvrdit — mezistránka", () => {
     expect(errorOf(await confirm("https://example.com/?callbackURL=/"))).toBe("INVALID_TOKEN");
   });
 
-  it("odeslání z cizí stránky token nespotřebuje", async () => {
+  it.each([
+    ["cizí web", { Origin: "https://evil.example" }],
+    ["jiná subdoména", { Origin: "https://jina.example.com", "Sec-Fetch-Site": "same-site" }],
+    ["skrytý původ", { Origin: "null" }],
+    ["bez hlaviček", { Origin: "" }],
+    ["bez Origin z cizího webu", { Origin: "", "Sec-Fetch-Site": "cross-site" }],
+  ])("formulář odjinud nepřihlásí a token nespotřebuje: %s", async (_name, headers) => {
     const link = await requestMagicLink(uniqueEmail("cross"));
-    const res = await confirm(link, { "Sec-Fetch-Site": "cross-site" });
+    const res = await confirm(link, headers);
     expect(res.headers.get("set-cookie")).toBeNull();
-    expect(new URL(res.headers.get("location")!, link).pathname).toBe("/login");
-    expect((await confirm(link)).headers.get("set-cookie")).toContain("session_token=");
+    expect(errorOf(res)).toBe("FOREIGN_FORM");
+    expect((await confirm(link, { Origin: "", "Sec-Fetch-Site": "same-origin" })).headers.get("set-cookie")).toContain("session_token=");
   });
 
   it("nepřesměruje na cizí doménu ani nespotřebuje token", async () => {
@@ -180,9 +188,30 @@ describe("omezení počtu pokusů v KV", () => {
     expect((await limit.consume("a|/x", rule)).allowed).toBe(true);
   });
 
-  it("IP bere z cf-connecting-ip, jinak by všichni sdíleli jeden limit", async () => {
-    const auth = createAuth(env as never, { waitUntil: () => {} });
-    expect(auth.options.advanced?.ipAddress?.ipAddressHeaders).toEqual(["cf-connecting-ip"]);
+  it("výpadek ani přetížení KV přihlášení nezastaví", async () => {
+    const broken = { get: () => Promise.reject(new Error("KV")), put: () => Promise.reject(new Error("429")) };
+    expect(await kvRateLimit(broken as never).consume("c|/x", { window: 60, max: 1 })).toEqual({ allowed: true, retryAfter: null });
+  });
+
+  const signIn = (ip: string) =>
+    SELF.fetch("https://example.com/api/auth/sign-in/magic-link", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "cf-connecting-ip": ip },
+      body: JSON.stringify({ email: uniqueEmail("limit"), callbackURL: "/dashboard" }),
+    }).then((res) => res.status);
+
+  it("přímé odesílání odkazů zastaví po pěti za minutu, a to jen dané IP", async () => {
+    const seen = [];
+    for (let i = 0; i < 6; i++) seen.push(await signIn("203.0.113.1"));
+    expect(seen).toEqual([200, 200, 200, 200, 200, 429]);
+    expect(await signIn("203.0.113.2")).toBe(200);
+  });
+
+  it("třída za jednou IP se přihlásí celá", async () => {
+    const bad = "https://example.com/login/potvrdit?token=nic&callbackURL=/&errorCallbackURL=/login";
+    const seen = new Set();
+    for (let i = 0; i < 30; i++) seen.add(errorOf(await confirm(bad, { "cf-connecting-ip": "203.0.113.3" })));
+    expect([...seen]).toEqual(["INVALID_TOKEN"]);
   });
 });
 

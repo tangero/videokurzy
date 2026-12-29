@@ -92,7 +92,8 @@ export const ConfirmLoginPage: FC<{ action: string; fields: Record<string, strin
           Potvrdit přihlášení
         </h1>
         <p style="color:var(--muted);margin:0 0 24px">
-          Ještě jedno kliknutí a&nbsp;jste přihlášeni. Pokud jste o&nbsp;přihlášení nežádali, stránku zavřete.
+          Přihlásíte se jen v&nbsp;tomto prohlížeči a&nbsp;odkaz platí jednou. Chcete-li jiný, otevřete v&nbsp;něm
+          odkaz z&nbsp;e-mailu. Pokud jste o&nbsp;přihlášení nežádali, stránku zavřete.
         </p>
         <form method="post" action={action}>
           {Object.entries(fields).map(([name, value]) => (
