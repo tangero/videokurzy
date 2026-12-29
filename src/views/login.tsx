@@ -33,7 +33,8 @@ export const LoginPage: FC<{ prefillEmail?: string; error?: string }> = ({ prefi
           </div>
         )}
         {/* Native action + method zajišťuje no-JS fallback (progressive enhancement).
-            htmx atributy přebírají submit, když běží JS, a zobrazí partial bez reloadu. */}
+            htmx atributy přebírají submit, když běží JS, a zobrazí partial bez reloadu.
+            Chybové odpovědi (400, 429, 502) htmx sám nevykreslí, proto before-swap. */}
         <form
           method="post"
           action="/login/send"
@@ -41,6 +42,7 @@ export const LoginPage: FC<{ prefillEmail?: string; error?: string }> = ({ prefi
           hx-target="#login-result"
           hx-swap="innerHTML"
           hx-indicator="#login-spinner"
+          hx-on--before-swap="event.detail.shouldSwap = true"
           class="vstack"
           style="gap:14px"
         >
@@ -64,6 +66,8 @@ export const LoginPage: FC<{ prefillEmail?: string; error?: string }> = ({ prefi
               <ArrowIcon />
             </span>
           </button>
+          {/* Hned pod tlačítkem: pod kartou ji lidé přehlíželi. */}
+          <div id="login-result" role="status" aria-live="polite"></div>
           <div id="login-spinner" class="htmx-indicator" style="text-align:center;color:var(--muted);font-family:var(--font-mono);font-size:0.85rem">
             odesílám...
           </div>
@@ -75,7 +79,6 @@ export const LoginPage: FC<{ prefillEmail?: string; error?: string }> = ({ prefi
           <a href="/#cenik">Podívejte se na&nbsp;ceník</a>.
         </div>
       </div>
-      <div id="login-result" style="margin-top:16px"></div>
     </div>
   </Layout>
 );

@@ -81,3 +81,12 @@ describe("POST /login/send — výpadek Resendu", () => {
     }
   });
 });
+
+describe("GET /login — hláška po odeslání", () => {
+  it("je ve formuláři hned pod tlačítkem a htmx ukáže i chyby", async () => {
+    const html = await (await SELF.fetch("https://example.com/login")).text();
+    const form = html.slice(html.indexOf('action="/login/send"'), html.indexOf("</form>"));
+    expect(form).toMatch(/<\/button><div id="login-result" role="status"/);
+    expect(form).toContain('hx-on--before-swap="event.detail.shouldSwap = true"');
+  });
+});
