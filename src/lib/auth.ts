@@ -23,30 +23,30 @@ function confirmUrl(verifyUrl: string): string {
 /** Pod tímto klíčem drží Better Auth 1.7 token magic linku v tabulce `verification`. */
 export const magicLinkIdentifier = (token: string) => `magic-link:${token}`;
 
-/** KV odmítne víc než jeden zápis za vteřinu na stejný klíč. Přihlášení kvůli tomu nesmí spadnout. */
-const kvFailed = (err: unknown) => {
-  console.warn("[auth] rate limit KV:", (err as Error)?.message);
-  return null;
-};
-
 /**
- * Omezení počtu pokusů v KV. KV neumí přičíst atomicky, souběžné požadavky proto
- * mohou limit mírně překročit; tak to bylo i se starým rozhraním get/set.
+ * Omezení počtu pokusů v KV, pevné okno od prvního pokusu. Limit je jen přibližný: KV
+ * neumí přičíst atomicky a na stejný klíč přijme jeden zápis za vteřinu, souběžné pokusy
+ * se tedy nemusí započítat. Chyba KV přihlášení nezastaví.
  */
 export const kvRateLimit = (kv: KVNamespace) => ({
   consume: async (key: string, rule: { window: number; max: number }) => {
+    const allowed = { allowed: true, retryAfter: null };
     const now = Date.now();
     const windowMs = rule.window * 1000;
-    const val = await kv.get(key).catch(kvFailed);
-    const data = val ? (JSON.parse(val) as { count: number; lastRequest: number }) : null;
-    const active = data !== null && now - data.lastRequest < windowMs;
-    if (active && data.count >= rule.max) {
-      return { allowed: false, retryAfter: Math.ceil((data.lastRequest + windowMs - now) / 1000) };
+    try {
+      const data = JSON.parse((await kv.get(key)) ?? "{}") as { count?: number; start?: number };
+      // Záznamy starší verze `start` nemají, začne se od nuly.
+      const active = data.start !== undefined && now - data.start < windowMs;
+      const count = active ? (data.count ?? 0) : 0;
+      const start = active ? data.start! : now;
+      if (count >= rule.max) {
+        return { allowed: false, retryAfter: Math.ceil((start + windowMs - now) / 1000) };
+      }
+      await kv.put(key, JSON.stringify({ count: count + 1, start }), { expirationTtl: Math.max(120, rule.window) });
+    } catch (err) {
+      console.warn("[auth] rate limit KV:", (err as Error)?.message);
     }
-    await kv.put(key, JSON.stringify({ key, count: active ? data.count + 1 : 1, lastRequest: now }), {
-      expirationTtl: Math.max(120, rule.window),
-    }).catch(kvFailed);
-    return { allowed: true, retryAfter: null };
+    return allowed;
   },
 });
 
@@ -161,7 +161,7 @@ export function createAuth(env: Env, ctx: Pick<ExecutionContext, "waitUntil">) {
             }),
           });
           if (!res.ok) {
-            throw new Error(`Failed to send magic link: ${res.status}`);
+            throw new Error(`Failed to send magic link: ${res.status} ${res.statusText}`);
           }
         },
         expiresIn: 600, // 10 minutes

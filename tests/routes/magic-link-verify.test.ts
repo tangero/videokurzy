@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { env, SELF } from "cloudflare:test";
 import { kvRateLimit } from "../../src/lib/auth";
 
@@ -176,21 +176,67 @@ describe("/login/potvrdit — mezistránka", () => {
 });
 
 describe("omezení počtu pokusů v KV", () => {
-  it("po vyčerpání limitu odmítne jen daný klíč a řekne, kdy to zkusit znovu", async () => {
-    const limit = kvRateLimit(env.KV);
-    const rule = { window: 60, max: 2 };
-    const seen = [];
-    for (let i = 0; i < 3; i++) seen.push((await limit.consume("a|/x", rule)).allowed);
-    expect(seen).toEqual([true, true, false]);
-    expect((await limit.consume("a|/x", rule)).retryAfter).toBeGreaterThan(0);
-    expect((await limit.consume("b|/x", rule)).allowed).toBe(true);
-    await env.KV.put("a|/x", JSON.stringify({ count: 2, lastRequest: Date.now() - 61_000 }));
-    expect((await limit.consume("a|/x", rule)).allowed).toBe(true);
+  /** Úložiště v paměti a ručně posouvaný čas, ať test nečeká minuty. */
+  function clocked() {
+    const data = new Map<string, string>();
+    let now = 1_800_000_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const kv = { get: async (k: string) => data.get(k) ?? null, put: async (k: string, v: string) => void data.set(k, v) };
+    return { kv, data, limit: kvRateLimit(kv as never), wait: (s: number) => { now += s * 1000; } };
+  }
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("školení s 12 potvrzeními za minutu projde i po šesti minutách", async () => {
+    const { limit, wait } = clocked();
+    for (let i = 0; i < 80; i++) {
+      expect((await limit.consume("ip|/magic-link/verify", { window: 60, max: 60 })).allowed).toBe(true);
+      wait(5);
+    }
   });
 
-  it("výpadek ani přetížení KV přihlášení nezastaví", async () => {
-    const broken = { get: () => Promise.reject(new Error("KV")), put: () => Promise.reject(new Error("429")) };
-    expect(await kvRateLimit(broken as never).consume("c|/x", { window: 60, max: 1 })).toEqual({ allowed: true, retryAfter: null });
+  it("61. pokus během minuty odmítne, jen u daného klíče a jen do konce okna", async () => {
+    const { limit, wait } = clocked();
+    const rule = { window: 60, max: 60 };
+    for (let i = 0; i < 60; i++) {
+      expect((await limit.consume("a", rule)).allowed).toBe(true);
+      wait(0.5);
+    }
+    expect(await limit.consume("a", rule)).toEqual({ allowed: false, retryAfter: 30 });
+    expect((await limit.consume("b", rule)).allowed).toBe(true);
+    wait(30);
+    expect((await limit.consume("a", rule)).allowed).toBe(true);
+  });
+
+  it("záznam ze starší verze nezablokuje přihlášení", async () => {
+    const { limit, data } = clocked();
+    data.set("a", JSON.stringify({ key: "a", count: 99, lastRequest: Date.now() }));
+    expect((await limit.consume("a", { window: 60, max: 5 })).allowed).toBe(true);
+  });
+
+  it("chyba KV přihlášení nezastaví a nepřečtený stav nepřepíše", async () => {
+    const { kv, data, limit } = clocked();
+    const rule = { window: 60, max: 2 };
+    await limit.consume("a", rule);
+    await limit.consume("a", rule);
+    const before = data.get("a");
+    const get = kv.get;
+    kv.get = () => Promise.reject(new Error("KV"));
+    expect(await limit.consume("a", rule)).toEqual({ allowed: true, retryAfter: null });
+    expect(data.get("a")).toBe(before);
+    kv.get = get;
+    expect((await limit.consume("a", rule)).allowed).toBe(false);
+    kv.put = () => Promise.reject(new Error("429"));
+    expect((await limit.consume("b", rule)).allowed).toBe(true);
+  });
+
+  it("ověřování session přes /internal limit nepočítá", async () => {
+    const seen = new Set();
+    for (let i = 0; i < 15; i++) {
+      seen.add((await SELF.fetch("https://example.com/internal/auth/me", {
+        headers: { "X-Internal-Secret": env.AUTH_INTERNAL_SECRET, "cf-connecting-ip": "203.0.113.9" },
+      })).status);
+    }
+    expect([...seen]).toEqual([401]);
   });
 
   const signIn = (ip: string) =>

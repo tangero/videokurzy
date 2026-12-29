@@ -27,10 +27,10 @@ export default defineConfig({
   test: {
     // Better Auth přesměrovává výjimkou, kterou si sám zachytí, a to i při úspěšném přihlášení.
     // Vitest ji přesto hlásí jako neošetřenou. Vše ostatní dál shodí běh. Viz docs/gotchas.md.
-    // Stejně hlásí i výpadek Resendu, který testy napodobují a /login/send ho zachytí.
+    // Stejně hlásí i výpadek Resendu z tests/routes/login-send.test.ts, poznáme ho podle textu z napodobené odpovědi.
     onUnhandledError: (error) =>
       !(error.name === "APIError" && (error as { status?: unknown }).status === "FOUND") &&
-      !error.message?.startsWith("Failed to send magic link"),
+      !/^Failed to send magic link: \d+ simulated outage$/.test(error.message ?? ""),
     exclude: [...configDefaults.exclude, "**/.claude/**"],
     setupFiles: ["./tests/setup-db.ts"],
   },

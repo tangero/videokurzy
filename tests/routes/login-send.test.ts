@@ -10,7 +10,7 @@ const realFetch = globalThis.fetch;
 vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input.toString();
   if (url.includes("api.resend.com")) {
-    if (resendStatus !== 200) return Promise.resolve(new Response("{}", { status: resendStatus }));
+    if (resendStatus !== 200) return Promise.resolve(new Response("{}", { status: resendStatus, statusText: "simulated outage" }));
     return Promise.resolve(new Response(JSON.stringify({ id: "test" }), { status: 200 }));
   }
   return realFetch(input as any, init);

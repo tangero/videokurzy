@@ -51,6 +51,9 @@ dál shodí.
   na `NODE_ENV`, které knihovna ve Workeru nevidí. Bez známé IP sdílejí všichni jeden limit. IP se bere
   z `cf-connecting-ip`. Interní volání dělej přes `auth.api.*`, ne přes
   `auth.handler()` s požadavkem bez hlaviček.
+- **Limit v KV je přibližný** (jeden zápis za vteřinu na klíč, čtení až minutu staré).
+  Přesný by chtěl Durable Object. `/api/auth/get-session` nikdo přes HTTP nevolá:
+  kurzy čtou session přes `auth.api`, vibecoding.cz přes `/internal/auth/me`.
 - **Token** je v tabulce `verification` pod klíčem `magic-link:<token>`
   (`magicLinkIdentifier`). Používá ho předběžná kontrola v `src/routes/internal.tsx`.
 - **Schéma:** knihovna při startu ověří sloupce v `src/db/auth-schema.ts`. Chybějící
